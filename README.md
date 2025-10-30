@@ -113,3 +113,95 @@ sudo dhclient -r
 
 Cette commande permet de libérer l’adresse IP actuelle du client (elle envoie une requête DHCPRELEASE au serveur).
 Cela simule une déconnexion propre du réseau.
+
+# 2. Renouvellement du bail DHCP
+sudo dhclient -v
+
+Celle-ci demande une nouvelle adresse IP au serveur DHCP.
+Le -v permet d’afficher le détail de l’échange DHCP (DISCOVER, OFFER, REQUEST, ACK).
+Si tout fonctionne correctement, le client reçoit une IP comprise dans la plage définie (192.168.56.10 à 192.168.56.100).
+
+# 3. Vérification de l’adresse attribuée
+ip a
+
+J’aurais ensuite vérifié l’adresse sur l’interface enp0s8 pour confirmer qu’elle provient bien du serveur DHCP.
+
+<img width="1919" height="999" alt="image" src="https://github.com/user-attachments/assets/daba2c5d-9871-472d-b196-fc10fad4fb4a" />
+
+# 4. Consultation du fichier de baux (leases)
+
+Sur le serveur DHCP, j’ai également la possibilité de vérifier les adresses IP attribuées : cat /var/lib/dhcp/dhcpd.leases
+On y retrouve la liste des clients ayant reçu une adresse, ainsi que la durée du bail.
+Cette partie confirme que le service DHCP fonctionne bien et qu’il attribue correctement les adresses IP dynamiques aux machines clientes connectées sur le même réseau interne.
+
+<img width="1919" height="439" alt="image" src="https://github.com/user-attachments/assets/78d36e66-5bc0-4b21-ad47-4bd2a5cf2406" />
+
+# Partie 6 - Test du DNS et de la résolution de noms
+
+Pour finir, j’ai voulu vérifier la résolution de noms de domaine afin de confirmer que la configuration DNS fonctionne correctement sur le réseau.
+
+# 1. Test de résolution directe
+
+J’ai utilisé la commande suivante pour tester la résolution d’un nom de domaine public : nslookup www.google.com
+
+Le résultat renvoie bien l’adresse IP associée au nom de domaine.
+Cela montre que le client peut interroger le serveur DNS défini dans le DHCP (8.8.8.8) et obtenir une réponse.
+
+<img width="1919" height="218" alt="image" src="https://github.com/user-attachments/assets/0a69c742-583e-4dbf-8063-1884d19b4aef" />
+
+On voit que la requête DNS renvoie bien une adresse IP valide pour le domaine www.google.com.
+Cela confirme que le serveur DNS (8.8.8.8) défini dans la configuration DHCP est bien utilisé et fonctionne correctement sur le réseau.
+
+# 2. Test de résolution inverse
+
+J’ai ensuite fait un test inverse (résolution d’une adresse IP vers un nom de domaine) : nslookup 8.8.8.8
+
+<img width="1919" height="104" alt="image" src="https://github.com/user-attachments/assets/3ab11a08-f11a-4143-9bd6-80151d2b0332" />
+
+On voit que la requête DNS renvoie bien une adresse IP valide pour le domaine www.google.com.
+Cela confirme que le serveur DNS (8.8.8.8) défini dans la configuration DHCP est bien utilisé et fonctionne correctement sur le réseau.
+
+# 3. Vérification des serveurs DNS utilisés
+
+Pour vérifier les serveurs DNS utilisés par la machine, j’ai affiché le contenu du fichier suivant : cat /etc/resolv.conf
+
+<img width="1919" height="559" alt="image" src="https://github.com/user-attachments/assets/4f5fa926-4884-497b-888d-3e7b205487aa" />
+
+Ce fichier indique que systemd-resolved est utilisé pour gérer la résolution locale (127.0.0.53).
+Cela signifie que ma machine interroge le résolveur interne de systemd, qui lui-même redirige les requêtes vers le DNS 8.8.8.8 configuré via le serveur DHCP.
+
+Conclusion : La résolution DNS est pleinement fonctionnelle. La machine cliente peut interroger le DNS défini dans le DHCP et résoudre les noms dans les deux sens (nom → IP et IP → nom).
+
+# 4. Vérification et redémarrage du service
+
+Pour cette dernière partie, j’ai voulu vérifier que la résolution de noms locale fonctionnait bien à l’aide du service Bind9.
+
+J’ai commencé par installer le paquet Bind9 et ses outils :
+sudo apt install bind9 -y
+sudo apt install bind9utils -y
+
+L’installation s’est bien déroulée : le service a été ajouté au système et prêt à être configuré.
+
+<img width="1919" height="621" alt="image" src="https://github.com/user-attachments/assets/4f126689-4b42-4e48-b8aa-46c2eac1acbe" />
+<img width="1919" height="786" alt="image" src="https://github.com/user-attachments/assets/e587be52-ee16-4bbb-b472-54ef7679ec9f" />
+
+J’ai ensuite créé mon fichier de zone pour mon domaine local :
+sudo nano /etc/bind/db.tp.local
+
+<img width="1919" height="34" alt="image" src="https://github.com/user-attachments/assets/ecc79af9-0d63-4c25-baf9-8b556dde5ebf" />
+
+<img width="1910" height="1004" alt="image" src="https://github.com/user-attachments/assets/13c9a761-9050-433e-8530-a073a402d3f8" />
+
+Une fois le fichier enregistré, j’ai vérifié qu’il ne contenait pas d’erreur :
+sudo named-checkconf
+sudo named-checkzone tp.local /etc/bind/db.tp.local
+
+<img width="1919" height="92" alt="image" src="https://github.com/user-attachments/assets/5ec861c4-4c64-443d-8c06-be70ee8bf154" />
+
+Cela confirme que le fichier de zone est valide et que la configuration DNS locale fonctionne correctement.
+
+
+
+
+
+<img width="1919" height="1002" alt="image" src="https://github.com/user-attachments/assets/4dd582ba-230d-4d05-af67-0b72adc91866" />
