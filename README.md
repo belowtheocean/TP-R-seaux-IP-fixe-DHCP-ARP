@@ -106,6 +106,7 @@ Ensuite, j’ai vérifié l’adresse reçue : ip -4 a show enp0s8
 Enfin, j’ai consulté le fichier des baux sur le client : cat /var/lib/dhcp/dhclient.leases
 
 Ce fichier confirme que :
+
 l’adresse allouée est 192.168.56.11,
 le serveur DHCP est 192.168.56.101,
 les DNS utilisés sont 8.8.8.8 et 1.1.1.1.
@@ -129,7 +130,9 @@ L’ordre des échanges est donc : ARP → ICMP Request → ICMP Reply.
 2. Différence entre IP statique, DHCP et réservation par MAC
 
 • Une IP statique est configurée manuellement sur la machine. Elle ne change pas, mais demande une gestion manuelle.
+
 • Une IP fournie par DHCP est attribuée automatiquement par le serveur dans la plage d’adresses définie.
+
 • Une réservation DHCP par adresse MAC permet d’associer une adresse IP fixe à une machine précise : même si elle demande une IP via DHCP, elle recevra toujours la même.
 
 3. Entrée ARP permanente et son utilité
