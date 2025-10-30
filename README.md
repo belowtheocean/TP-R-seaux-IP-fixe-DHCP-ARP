@@ -84,124 +84,63 @@ On voit également dans les logs qu’il démarre sans erreur et qu’il est pr�
 <img width="1919" height="998" alt="image" src="https://github.com/user-attachments/assets/a9ab3df8-e88c-4f56-8f3e-a2ef74189db2" />
 <img width="1917" height="997" alt="image" src="https://github.com/user-attachments/assets/1a48b264-974c-4ef6-b2cd-d82f5ed9bd66" />
 
-# Partie 4 - Passage du client en DHCP
+# Partie 4 – Passer le client en DHCP
 
-J’ai ensuite configuré ma machine cliente pour qu’elle obtienne automatiquement son adresse IP depuis le serveur DHCP.
-Pour cela, j’ai ouvert le fichier de configuration réseau : sudo nano /etc/netplan/01-netcfg.yaml
+Pour cette partie, j’ai configuré ma machine cliente afin qu’elle obtienne automatiquement son adresse IP via le serveur DHCP.
 
-J’y ai ajouté la configuration suivante :
+J’ai d’abord libéré le bail actuel puis relancé une demande de bail DHCP :
+sudo dhclient -r enp0s8
+sudo dhclient -v enp0s8
 
-network:
-  version: 2
-  renderer: networkd
-  ethernets:
-    enp0s8:
-      dhcp4: true
+La commande dhclient -v a bien affiché les étapes classiques du protocole DHCP :
 
-Je n’ai pas encore appliqué les modifications avec netplan apply afin d’éviter une coupure réseau pendant le TP,
-mais la configuration est prête à être testée dès que tout le reste sera en place.
+DHCPDISCOVER → la requête envoyée par le client
+DHCPOFFER → réponse du serveur (192.168.56.101)
+DHCPREQUEST → demande de validation du bail
+DHCPACK → confirmation finale du serveur
 
-<img width="1919" height="1006" alt="image" src="https://github.com/user-attachments/assets/5cf31cef-f82f-44bf-b4e2-409db46f129a" />
+Ensuite, j’ai vérifié l’adresse reçue : ip -4 a show enp0s8
 
-# Partie 5 - Vérification et gestion du DHCP côté client
+→ la machine cliente a obtenu l’adresse 192.168.56.11/24, provenant bien du serveur DHCP.
 
-Une fois la configuration DHCP prête sur la machine cliente, j’ai vérifié le bon fonctionnement du serveur et du bail DHCP.
-Même si je n’ai pas appliqué la configuration tout de suite (pour éviter une coupure de connexion), voici les commandes que j’aurais utilisées pour tester la communication avec le serveur :
+Enfin, j’ai consulté le fichier des baux sur le client : cat /var/lib/dhcp/dhclient.leases
 
-# 1. Libération du bail DHCP
-sudo dhclient -r
+Ce fichier confirme que :
+l’adresse allouée est 192.168.56.11,
+le serveur DHCP est 192.168.56.101,
+les DNS utilisés sont 8.8.8.8 et 1.1.1.1.
 
-Cette commande permet de libérer l’adresse IP actuelle du client (elle envoie une requête DHCPRELEASE au serveur).
-Cela simule une déconnexion propre du réseau.
+<img width="1217" height="720" alt="image" src="https://github.com/user-attachments/assets/8cbaba62-d2a1-4e16-b321-266901e31e0b" />
+<img width="1205" height="723" alt="image" src="https://github.com/user-attachments/assets/820b837b-751f-4889-a611-253059eeb429" />
 
-# 2. Renouvellement du bail DHCP
-sudo dhclient -v
+Conclusion : la VM cliente obtient automatiquement son adresse IP depuis le serveur DHCP, et la configuration dynamique fonctionne parfaitement.
 
-Celle-ci demande une nouvelle adresse IP au serveur DHCP.
-Le -v permet d’afficher le détail de l’échange DHCP (DISCOVER, OFFER, REQUEST, ACK).
-Si tout fonctionne correctement, le client reçoit une IP comprise dans la plage définie (192.168.56.10 à 192.168.56.100).
+# 5) Manipulations / scénarios supplémentaires
 
-# 3. Vérification de l’adresse attribuée
-ip a
+Pour terminer le TP, j’ai choisi d’expliquer et d’analyser le fonctionnement du réseau et du service DHCP à partir des résultats obtenus précédemment.
 
-J’aurais ensuite vérifié l’adresse sur l’interface enp0s8 pour confirmer qu’elle provient bien du serveur DHCP.
+1. Processus complet quand la VM cliente ping la VM serveur
 
-<img width="1919" height="999" alt="image" src="https://github.com/user-attachments/assets/daba2c5d-9871-472d-b196-fc10fad4fb4a" />
+Quand la machine cliente envoie un ping vers le serveur, elle commence par envoyer une requête ARP pour savoir à quelle adresse MAC correspond l’adresse IP du serveur.
+Une fois cette information reçue, elle peut envoyer le paquet ICMP “echo request” (le ping).
+Le serveur répond ensuite par un ICMP “echo reply”, ce qui confirme que la communication entre les deux machines fonctionne.
+L’ordre des échanges est donc : ARP → ICMP Request → ICMP Reply.
 
-# 4. Consultation du fichier de baux (leases)
+2. Différence entre IP statique, DHCP et réservation par MAC
 
-Sur le serveur DHCP, j’ai également la possibilité de vérifier les adresses IP attribuées : cat /var/lib/dhcp/dhcpd.leases
-On y retrouve la liste des clients ayant reçu une adresse, ainsi que la durée du bail.
-Cette partie confirme que le service DHCP fonctionne bien et qu’il attribue correctement les adresses IP dynamiques aux machines clientes connectées sur le même réseau interne.
+• Une IP statique est configurée manuellement sur la machine. Elle ne change pas, mais demande une gestion manuelle.
+• Une IP fournie par DHCP est attribuée automatiquement par le serveur dans la plage d’adresses définie.
+• Une réservation DHCP par adresse MAC permet d’associer une adresse IP fixe à une machine précise : même si elle demande une IP via DHCP, elle recevra toujours la même.
 
-<img width="1919" height="439" alt="image" src="https://github.com/user-attachments/assets/78d36e66-5bc0-4b21-ad47-4bd2a5cf2406" />
+3. Entrée ARP permanente et son utilité
 
-# Partie 6 - Test du DNS et de la résolution de noms
+Une entrée ARP permanente est une association IP ↔ MAC enregistrée de façon fixe dans la table ARP.
+Contrairement à une entrée normale (temporaire), elle ne disparaît pas avec le temps ou après un redémarrage. En laboratoire, c’est utile pour éviter les erreurs pendant les tests réseau et garder des correspondances stables.
 
-Pour finir, j’ai voulu vérifier la résolution de noms de domaine afin de confirmer que la configuration DNS fonctionne correctement sur le réseau.
+4. Deux machines avec la même IP sur le réseau local
 
-# 1. Test de résolution directe
+Si deux machines utilisent la même adresse IP, cela crée un conflit d’adresse.
+Les deux hôtes se répondent en même temps, ce qui provoque des pertes de paquets ou des erreurs de connexion. Ce genre de situation rend la communication instable, voire impossible, sur le LAN.
 
-J’ai utilisé la commande suivante pour tester la résolution d’un nom de domaine public : nslookup www.google.com
-
-Le résultat renvoie bien l’adresse IP associée au nom de domaine.
-Cela montre que le client peut interroger le serveur DNS défini dans le DHCP (8.8.8.8) et obtenir une réponse.
-
-<img width="1919" height="218" alt="image" src="https://github.com/user-attachments/assets/0a69c742-583e-4dbf-8063-1884d19b4aef" />
-
-On voit que la requête DNS renvoie bien une adresse IP valide pour le domaine www.google.com.
-Cela confirme que le serveur DNS (8.8.8.8) défini dans la configuration DHCP est bien utilisé et fonctionne correctement sur le réseau.
-
-# 2. Test de résolution inverse
-
-J’ai ensuite fait un test inverse (résolution d’une adresse IP vers un nom de domaine) : nslookup 8.8.8.8
-
-<img width="1919" height="104" alt="image" src="https://github.com/user-attachments/assets/3ab11a08-f11a-4143-9bd6-80151d2b0332" />
-
-On voit que la requête DNS renvoie bien une adresse IP valide pour le domaine www.google.com.
-Cela confirme que le serveur DNS (8.8.8.8) défini dans la configuration DHCP est bien utilisé et fonctionne correctement sur le réseau.
-
-# 3. Vérification des serveurs DNS utilisés
-
-Pour vérifier les serveurs DNS utilisés par la machine, j’ai affiché le contenu du fichier suivant : cat /etc/resolv.conf
-
-<img width="1919" height="559" alt="image" src="https://github.com/user-attachments/assets/4f5fa926-4884-497b-888d-3e7b205487aa" />
-
-Ce fichier indique que systemd-resolved est utilisé pour gérer la résolution locale (127.0.0.53).
-Cela signifie que ma machine interroge le résolveur interne de systemd, qui lui-même redirige les requêtes vers le DNS 8.8.8.8 configuré via le serveur DHCP.
-
-Conclusion : La résolution DNS est pleinement fonctionnelle. La machine cliente peut interroger le DNS défini dans le DHCP et résoudre les noms dans les deux sens (nom → IP et IP → nom).
-
-# 4. Vérification et redémarrage du service
-
-Pour cette dernière partie, j’ai voulu vérifier que la résolution de noms locale fonctionnait bien à l’aide du service Bind9.
-
-J’ai commencé par installer le paquet Bind9 et ses outils :
-sudo apt install bind9 -y
-sudo apt install bind9utils -y
-
-L’installation s’est bien déroulée : le service a été ajouté au système et prêt à être configuré.
-
-<img width="1919" height="621" alt="image" src="https://github.com/user-attachments/assets/4f126689-4b42-4e48-b8aa-46c2eac1acbe" />
-<img width="1919" height="786" alt="image" src="https://github.com/user-attachments/assets/e587be52-ee16-4bbb-b472-54ef7679ec9f" />
-
-J’ai ensuite créé mon fichier de zone pour mon domaine local :
-sudo nano /etc/bind/db.tp.local
-
-<img width="1919" height="34" alt="image" src="https://github.com/user-attachments/assets/ecc79af9-0d63-4c25-baf9-8b556dde5ebf" />
-
-<img width="1910" height="1004" alt="image" src="https://github.com/user-attachments/assets/13c9a761-9050-433e-8530-a073a402d3f8" />
-
-Une fois le fichier enregistré, j’ai vérifié qu’il ne contenait pas d’erreur :
-sudo named-checkconf
-sudo named-checkzone tp.local /etc/bind/db.tp.local
-
-<img width="1919" height="92" alt="image" src="https://github.com/user-attachments/assets/5ec861c4-4c64-443d-8c06-be70ee8bf154" />
-
-Cela confirme que le fichier de zone est valide et que la configuration DNS locale fonctionne correctement.
-
-
-
-
-
-<img width="1919" height="1002" alt="image" src="https://github.com/user-attachments/assets/4dd582ba-230d-4d05-af67-0b72adc91866" />
+En résumé :
+Toutes les manipulations et vérifications montrent que le service DHCP fonctionne correctement, que les échanges ARP et ICMP sont cohérents, et que la configuration du réseau local est opérationnelle.
